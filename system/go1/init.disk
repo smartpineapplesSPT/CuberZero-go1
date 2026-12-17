@@ -1,0 +1,55 @@
+#!/bin/sh
+# CuberZ go1 — загрузка установленной системы с диска
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+
+msg() { echo "cuberz-boot: $*"; }
+
+mount -t proc proc /proc 2>/dev/null
+mount -t sysfs sysfs /sys 2>/dev/null
+mount -t devtmpfs devtmpfs /dev 2>/dev/null
+
+for m in loop squashfs overlay ext4 jbd2 mbcache crc16 vfat fat nls_cp437 nls_iso8859_1 \
+         sd_mod libata ahci ata_piix ata_generic virtio_blk virtio_scsi virtio_pci \
+         nvme nvme_core usb_storage uas xhci_pci xhci_hcd ehci_pci ehci_hcd uhci_hcd ohci_pci \
+         bochs qxl vmwgfx; do
+  modprobe "$m" 2>/dev/null
+done
+
+mkdir -p /disk /lower /merged
+
+dev=""
+i=0
+while [ $i -lt 60 ]; do
+  dev=$(findfs LABEL=CUBERZ_ROOT 2>/dev/null)
+  if [ -n "$dev" ] && mount -t ext4 -o rw "$dev" /disk 2>/dev/null; then
+    [ -f /disk/boot/rootfs.sfs ] && break
+    umount /disk 2>/dev/null
+  fi
+  sleep 0.5; i=$((i + 1))
+done
+
+if [ ! -f /disk/boot/rootfs.sfs ]; then
+  msg "rootfs.sfs not found on disk"
+  exec /bin/sh
+fi
+
+if ! mount -t squashfs -o ro,loop /disk/boot/rootfs.sfs /lower; then
+  msg "cannot mount squashfs"
+  exec /bin/sh
+fi
+
+mkdir -p /disk/cuberz/rw /disk/cuberz/wk
+if ! mount -t overlay overlay -o lowerdir=/lower,upperdir=/disk/cuberz/rw,workdir=/disk/cuberz/wk /merged; then
+  msg "overlay failed, read-only root"
+  exec switch_root /lower /sbin/init
+fi
+
+mkdir -p /merged/disk /merged/media/cuberz-sfs
+mount --move /disk /merged/disk 2>/dev/null
+mount --move /lower /merged/media/cuberz-sfs 2>/dev/null
+mount --move /proc /merged/proc 2>/dev/null
+mount --move /sys /merged/sys 2>/dev/null
+mount --move /dev /merged/dev 2>/dev/null
+
+msg "switching to installed system"
+exec switch_root /merged /sbin/init

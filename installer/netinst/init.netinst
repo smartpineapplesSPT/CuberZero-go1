@@ -1,0 +1,133 @@
+#!/bin/sh
+# CuberZ go1 — установщик системы на диск (загружается с ISO, системы внутри нет)
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+
+msg() { echo "cuberz-installer: $*"; }
+
+mount -t proc proc /proc 2>/dev/null
+mount -t sysfs sysfs /sys 2>/dev/null
+mount -t devtmpfs devtmpfs /dev 2>/dev/null
+
+for m in sd_mod libata ahci ata_piix ata_generic virtio_blk virtio_scsi virtio_pci \
+         nvme nvme_core usb_storage uas xhci_pci xhci_hcd ehci_pci ehci_hcd uhci_hcd ohci_pci \
+         e1000 e1000e r8169 virtio_net 8139cp vmxnet3 pcnet32 af_packet; do
+  modprobe "$m" 2>/dev/null
+done
+
+URL="https://github.com/smartpineapplesSPT/CuberZero-go1/releases/download/go1/CuberZ-go1.img.gz"
+DISK=""
+AUTO=0
+for a in $(cat /proc/cmdline); do
+  case "$a" in
+    czurl=*) URL="${a#czurl=}" ;;
+    czdisk=*) DISK="${a#czdisk=}" ;;
+    czauto=1) AUTO=1 ;;
+  esac
+done
+
+# --- сеть -------------------------------------------------------
+IFACE=""
+i=0
+while [ $i -lt 80 ]; do
+  for n in /sys/class/net/*; do
+    [ -e "$n" ] || continue
+    nm=${n##*/}
+    [ "$nm" = "lo" ] && continue
+    IFACE="$nm"
+    break
+  done
+  [ -n "$IFACE" ] && break
+  sleep 0.25; i=$((i + 1))
+done
+msg "network interface: ${IFACE:-none}"
+
+if [ -n "$IFACE" ]; then
+  ip link set "$IFACE" up 2>/dev/null
+  cat > /tmp/udhcpc.sh <<'EOF'
+#!/bin/sh
+case "$1" in
+  bound|renew)
+    ip addr flush dev "$interface" 2>/dev/null
+    ip addr add "$ip/$mask" dev "$interface" 2>/dev/null
+    ip link set "$interface" up 2>/dev/null
+    [ -n "$router" ] && ip route add default via $router 2>/dev/null
+    echo "nameserver ${dns:-1.1.1.1}" > /etc/resolv.conf
+    ;;
+esac
+EOF
+  chmod +x /tmp/udhcpc.sh
+  j=0
+  while [ $j -lt 20 ]; do
+    udhcpc -i "$IFACE" -q -n -t 5 -T 3 -s /tmp/udhcpc.sh 2>/dev/null
+    if ip addr show dev "$IFACE" 2>/dev/null | grep -q "inet "; then
+      break
+    fi
+    sleep 1; j=$((j + 1))
+  done
+fi
+[ -s /etc/resolv.conf ] || echo "nameserver 1.1.1.1" > /etc/resolv.conf
+ip addr show dev "${IFACE:-lo}" 2>/dev/null | grep "inet " | head -1
+
+# --- интерфейс ------------------------------------------------
+clear 2>/dev/null
+echo "======================================================"
+echo "        CuberZ go1 - установщик системы на диск"
+echo "======================================================"
+echo
+echo "Доступные диски:"
+for d in /sys/block/*; do
+  dn=${d##*/}
+  case "$dn" in loop*|ram*|sr*|zram*|md*|dm-*) continue ;; esac
+  [ -b "/dev/$dn" ] || continue
+  [ -f "$d/size" ] || continue
+  sz=$(( $(cat "$d/size") / 2048 ))
+  echo "    $dn  -  $sz МБ"
+done
+echo
+
+if [ -z "$DISK" ]; then
+  printf "Введите имя диска для установки (например, sda): "
+  read DISK
+fi
+if [ ! -b "/dev/$DISK" ]; then
+  echo "Диск /dev/$DISK не найден."
+  exec /bin/sh
+fi
+
+SECS=$(cat /sys/block/$DISK/size 2>/dev/null || echo 0)
+if [ "$SECS" -lt 524288 ]; then
+  echo "Диск /dev/$DISK слишком мал: нужно не менее 256 МБ."
+  exec /bin/sh
+fi
+
+if [ "$AUTO" != "1" ]; then
+  echo "ВНИМАНИЕ! ВСЕ ДАННЫЕ НА ДИСКЕ /dev/$DISK БУДУТ УДАЛЕНЫ!"
+  printf "Введите YES для продолжения: "
+  read OK
+  if [ "$OK" != "YES" ]; then
+    echo "Установка отменена."
+    exec /bin/sh
+  fi
+fi
+
+msg "Скачивание образа системы: $URL"
+if ! wget -O /tmp/CuberZ-go1.img.gz "$URL"; then
+  echo "ОШИБКА: не удалось скачать образ системы."
+  echo "Проверьте сеть и попробуйте снова (URL: $URL)."
+  exec /bin/sh
+fi
+ls -la /tmp/CuberZ-go1.img.gz
+
+msg "Запись образа на /dev/$DISK ..."
+gunzip -c /tmp/CuberZ-go1.img.gz | dd of=/dev/$DISK bs=1M 2>/dev/null
+sync
+sync
+msg "Готово! Система CuberZ go1 установлена на диск $DISK."
+echo
+echo "Можно перезагружать компьютер и загружаться с диска $DISK."
+if [ "$AUTO" = "1" ]; then
+  reboot -f
+fi
+printf "Нажмите Enter для перезагрузки..."
+read x
+reboot -f
