@@ -39,7 +39,7 @@
 | Файл | Что это |
 |---|---|
 | `CuberZ-go1-Installer.iso` | Загрузочное ISO (~39 МБ). **Только установщик, системы внутри нет.** Загружается, сам скачивает образ системы с GitHub и записывает на выбранный диск |
-| `CuberZ-go1-Setup.exe` | Установщик для Windows (x64): выбирает физический диск, скачивает образ с GitHub, записывает на диск. Запуск от имени администратора |
+| `CuberZ-go1-Setup.exe` | Установщик для Windows (x64, GUI): окно с брендингом, список физических дисков (модель и размер), прогресс-бар, кнопки «Обновить список» / «Установить» / «Выход», подтверждение перед записью. Скачивает образ с GitHub (WinHTTP) и записывает на диск. zlib встроен статически — никаких DLL не нужно. Запуск от имени администратора (UAC) |
 | `CuberZ-go1-Installer-linux.sh` | Установщик для Linux (bash, sudo): показывает диски, спрашивает диск и `YES`, скачивает образ (curl/wget) и пишет `gunzip | dd` на диск |
 | `SHA256SUMS-installers` | Контрольные суммы |
 
@@ -70,9 +70,9 @@
 4. Перезагрузиться и загрузиться с установленного диска — появится экран входа CuberZ go1.
 
 **Вариант 2 — Windows (.exe):**
-1. Запустить `CuberZ-go1-Setup.exe` от имени администратора.
-2. Выбрать номер диска, ввести `YES`.
-3. Дождаться скачивания и записи. Перезагрузиться с этого диска.
+1. Запустить `CuberZ-go1-Setup.exe` (UAC-запрос — «Да»).
+2. В окне установщика выбрать диск из списка, нажать «Установить» и подтвердить («Да»).
+3. Дождаться скачивания и записи (прогресс-бар), перезагрузиться с этого диска.
 
 **Вариант 3 — Linux (.sh):**
 ```sh
@@ -97,7 +97,7 @@ system/go1/init.netinst       initramfs: установщик системы н�
 system/go1/mkinitrd.py        сборка initramfs (busybox + musl + отобранные модули ядра)
 system/go1/mkdiskimg.sh       сборка дискового образа CuberZ-go1.img (BIOS + UEFI)
 system/go1/mknetinst.sh       сборка установщик-ISO (isolinux + GRUB EFI)
-installer/windows/            исходник CuberZ-go1-Setup.exe (C, WinHTTP + zlib)
+installer/windows/            исходник CuberZ-go1-Setup.exe (C, Win32 GUI: installer_gui.c, WinHTTP + статический zlib, icon.ico, манифест)
 installer/linux/              исходник CuberZ-go1-Installer-linux.sh
 installer/netinst/            init.netinst установщика-ISO
 ```
