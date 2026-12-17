@@ -1,0 +1,2 @@
+#!/bin/sh
+exec python3 /opt/cuberz/desktop.py >>/tmp/cuberz-desktop.log 2>&1

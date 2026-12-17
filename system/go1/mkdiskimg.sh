@@ -2,7 +2,7 @@
 # Сборка сырого дискового образа CuberZ-go1.img (BIOS + UEFI, постоянный overlay)
 set -e
 export PATH=$PATH:/usr/sbin:/sbin
-B=/home/user/build
+B="${BUILD_DIR:-$(cd "$(dirname "$0")" && pwd)}"
 IMG=$B/CuberZ-go1.img
 SIZE_MB=256
 ESP_MB=32

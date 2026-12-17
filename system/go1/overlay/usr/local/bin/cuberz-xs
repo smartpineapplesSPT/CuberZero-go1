@@ -1,0 +1,4 @@
+#!/bin/sh
+xset -dpms 2>/dev/null
+xset s off 2>/dev/null
+exec /usr/local/bin/cuberz-session

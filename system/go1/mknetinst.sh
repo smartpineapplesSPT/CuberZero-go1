@@ -2,7 +2,7 @@
 # Сборка установщик-only ISO CuberZ go1 (внутри только установщик, системы нет)
 set -e
 export PATH=$PATH:/sbin:/usr/sbin
-B=/home/user/build
+B="${BUILD_DIR:-$(cd "$(dirname "$0")" && pwd)}"
 T=$B/iso/tree
 ISO=$B/CuberZ-go1-Installer.iso
 

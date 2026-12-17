@@ -30,16 +30,26 @@
 - Система: **CuberZ go1** (интерфейс в стиле Windows 95: экран входа, рабочий стол, панель задач, меню «Пуск», окна, приложения).
 - Ядро: **gZcore 7.3.9-0-lts** (x86_64, Linux-lts).
 - Linux-слой: **lZlayer** (`lZlayer-go1.sfs`, squashfs с Alpine Linux + Xorg + Python/Tk + рабочий стол CuberZ).
-- В системе **нет установщика** — установщик живёт только на ISO/в .exe. Система сразу грузится в экран входа CuberZ.
+- В системе **нет установщика** — установщик живёт только на ISO/в .exe/в Linux-скрипте. Система сразу грузится в экран входа CuberZ.
 
-## Файлы
+## Релизы
 
-### Релиз `go1` — «CuberZ go1»
+### Релиз `go1-installers` — «CuberZ go1 — сборка: все установщики (Windows .exe, Linux, ISO)»
 
 | Файл | Что это |
 |---|---|
 | `CuberZ-go1-Installer.iso` | Загрузочное ISO (~39 МБ). **Только установщик, системы внутри нет.** Загружается, сам скачивает образ системы с GitHub и записывает на выбранный диск |
 | `CuberZ-go1-Setup.exe` | Установщик для Windows (x64): выбирает физический диск, скачивает образ с GitHub, записывает на диск. Запуск от имени администратора |
+| `CuberZ-go1-Installer-linux.sh` | Установщик для Linux (bash, sudo): показывает диски, спрашивает диск и `YES`, скачивает образ (curl/wget) и пишет `gunzip | dd` на диск |
+| `SHA256SUMS-installers` | Контрольные суммы |
+
+### Релиз `go1` — «CuberZ go1 — система»
+
+| Файл | Что это |
+|---|---|
+| `CuberZ-go1-Installer.iso` | Установщик-ISO (только установщик) |
+| `CuberZ-go1-Setup.exe` | Установщик для Windows (x64) |
+| `CuberZ-go1-Installer-linux.sh` | Установщик для Linux |
 | `CuberZ-go1.img.gz` | Образ системы (диск 256 МБ, BIOS + UEFI), который скачивают установщики |
 | `SHA256SUMS` | Контрольные суммы |
 
@@ -64,17 +74,32 @@
 2. Выбрать номер диска, ввести `YES`.
 3. Дождаться скачивания и записи. Перезагрузиться с этого диска.
 
+**Вариант 3 — Linux (.sh):**
+```sh
+chmod +x CuberZ-go1-Installer-linux.sh
+sudo ./CuberZ-go1-Installer-linux.sh            # спросит диск и YES
+sudo ./CuberZ-go1-Installer-linux.sh --disk /dev/sdb --yes
+```
+Ключи: `--disk /dev/sdX`, `--yes`, `--local CuberZ-go1.img.gz`, `--url URL`.
+
 Параметры ядра установщика-ISO (для отладки): `czdisk=sda`, `czauto=1`, `czurl=<URL образа>`.
 
-## Исходники в репозитории
+## Исходный код в репозитории
 
 ```
-system/go1/desktop.py      рабочий стол CuberZ go1 (Python/Tk), без установщика
-system/go1/init.disk       initramfs: загрузка установленной системы с диска (ext4 + squashfs + overlay)
-system/go1/init.live       initramfs: live-загрузка с CD и tmpfs-overlay
-system/go1/init.netinst    initramfs: установщик системы на диск (скачивает образ с GitHub)
-system/go1/mkinitrd.py     сборка initramfs (busybox + musl + отобранные модули ядра)
-system/go1/mkdiskimg.sh    сборка дискового образа CuberZ-go1.img (BIOS + UEFI)
-system/go1/mknetinst.sh    сборка установщик-ISO (isolinux + GRUB EFI)
-installer/windows/         исходник CuberZ-go1-Setup.exe (C, WinHTTP + zlib)
+system/go1/desktop.py         рабочий стол CuberZ go1 (Python/Tk), без установщика
+system/go1/overlay/           файлы rootfs поверх Alpine: inittab, hostname, network, /root/.profile,
+                              cuberz-session, cuberz-xs, opt/cuberz/desktop.py
+system/go1/packages.txt       список пакетов Alpine (lZlayer)
+system/go1/build-rootfs.sh    сборка lZlayer: alpine-minirootfs + пакеты + overlay -> rootfs.sfs
+system/go1/init.disk          initramfs: загрузка установленной системы с диска (ext4 + squashfs + overlay)
+system/go1/init.netinst       initramfs: установщик системы на диск (скачивает образ с GitHub)
+system/go1/mkinitrd.py        сборка initramfs (busybox + musl + отобранные модули ядра)
+system/go1/mkdiskimg.sh       сборка дискового образа CuberZ-go1.img (BIOS + UEFI)
+system/go1/mknetinst.sh       сборка установщик-ISO (isolinux + GRUB EFI)
+installer/windows/            исходник CuberZ-go1-Setup.exe (C, WinHTTP + zlib)
+installer/linux/              исходник CuberZ-go1-Installer-linux.sh
+installer/netinst/            init.netinst установщика-ISO
 ```
+
+Подробности сборки — в `system/go1/README.md`. При каждом пуше в `main` workflow `.github/workflows/release.yml` заново собирает части из `dist/` и обновляет релизы `go1`, `go1-installers`, `core-go1`.

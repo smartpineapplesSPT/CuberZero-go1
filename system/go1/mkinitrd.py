@@ -6,7 +6,7 @@ import shutil
 import subprocess
 import sys
 
-BUILD = "/home/user/build"
+BUILD = os.environ.get("BUILD_DIR", os.path.dirname(os.path.abspath(__file__)))
 SRC_MODS = os.path.join(BUILD, "modl/7.3.9-0-lts")
 ROOTFS = os.path.join(BUILD, "rootfs")
 OUT = os.path.join(BUILD, "initrd")
