@@ -1,0 +1,59 @@
+name: CuberZ go1 release
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Reassemble assets from parts
+        run: |
+          set -e
+          mkdir -p out
+          cp dist/CuberZ-go1-Installer.iso dist/CuberZ-go1-Setup.exe dist/initrd-go1.gz out/
+          cat dist/CuberZ-go1.img.gz.part-* > out/CuberZ-go1.img.gz
+          cat dist/gZcore-7.3.9-0-lts-x86_64.tar.gz.part-* > out/gZcore-7.3.9-0-lts-x86_64.tar.gz
+          cat dist/lZlayer-go1.sfs.part-* > out/lZlayer-go1.sfs
+          (cd out && sha256sum CuberZ-go1-Installer.iso CuberZ-go1-Setup.exe CuberZ-go1.img.gz > SHA256SUMS)
+          (cd out && sha256sum gZcore-7.3.9-0-lts-x86_64.tar.gz lZlayer-go1.sfs initrd-go1.gz > SHA256SUMS-core)
+          ls -la out
+
+      - name: Release go1
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          if gh release view go1 --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            echo "release go1 already exists"
+            exit 0
+          fi
+          gh release create go1 \
+            --repo "${{ github.repository }}" \
+            --title "CuberZ go1 — система (ISO-установщик, Windows .exe, образ системы)" \
+            --notes-file RELEASE_go1.md \
+            out/CuberZ-go1-Installer.iso out/CuberZ-go1-Setup.exe out/CuberZ-go1.img.gz out/SHA256SUMS
+
+      - name: Release core-go1 (gZcore + lZlayer)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          if gh release view core-go1 --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            echo "release core-go1 already exists"
+            exit 0
+          fi
+          gh release create core-go1 \
+            --repo "${{ github.repository }}" \
+            --prerelease \
+            --title "gZcore + lZlayer — ядро и Linux-слой CuberZ (для будущих версий)" \
+            --notes-file RELEASE_core-go1.md \
+            out/gZcore-7.3.9-0-lts-x86_64.tar.gz out/lZlayer-go1.sfs out/initrd-go1.gz out/SHA256SUMS-core
