@@ -24,6 +24,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <wchar.h>
+#include <stdarg.h>
 #include <zlib.h>
 
 #define DEFAULT_URL L"https://github.com/smartpineapplesSPT/CuberZero-go1/releases/download/go1/CuberZ-go1.img.gz"
@@ -53,6 +54,9 @@ static wchar_t g_url[1024];
 static wchar_t g_err[512];
 static unsigned long long g_got, g_total, g_written;
 static unsigned long long g_disk_size;
+static unsigned int g_disk_nums[32];
+static unsigned long long g_disk_sizes[32];
+static int g_ndisks;
 
 static const wchar_t *W_TITLE   = L"CuberZ go1 — установка системы на диск";
 static const wchar_t *W_SUB     = L"Установщик системы на диск  •  gZcore 7.3.9-0-lts  •  lZlayer";
@@ -71,27 +75,73 @@ static void fmt_size(unsigned long long b, wchar_t *out, int n)
         _snwprintf(out, n, L"%llu МБ", b / (1024ULL * 1024ULL));
 }
 
-static unsigned long long disk_size(unsigned int n)
+static void log_line(const char *fmt, ...)
+{
+    wchar_t tmp[MAX_PATH], path[MAX_PATH];
+    char buf[1024];
+    va_list ap;
+    FILE *f;
+    DWORD n;
+
+    GetTempPathW(MAX_PATH, tmp);
+    _snwprintf(path, MAX_PATH, L"%scuberz-setup.log", tmp);
+    va_start(ap, fmt);
+    _vsnprintf(buf, sizeof(buf) - 2, fmt, ap);
+    va_end(ap);
+    n = (DWORD)strlen(buf);
+    buf[n++] = '\n';
+    f = _wfopen(path, L"ab");
+    if (f) { fwrite(buf, 1, n, f); fclose(f); }
+}
+
+static HANDLE open_physical(unsigned int n, DWORD access)
 {
     char path[64];
-    HANDLE h;
-    GET_LENGTH_INFORMATION li;
-    DWORD ret = 0;
-    unsigned long long res = 0;
-
     sprintf(path, "\\\\.\\PhysicalDrive%u", n);
-    h = CreateFileA(path, 0, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
-    if (h == INVALID_HANDLE_VALUE)
-        return 0;
+    return CreateFileA(path, access, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+}
+
+static unsigned long long disk_size_h(HANDLE h)
+{
+    GET_LENGTH_INFORMATION li;
+    BYTE gbuf[sizeof(DISK_GEOMETRY_EX) + 256];
+    LARGE_INTEGER sz;
+    DWORD ret = 0;
+
     if (DeviceIoControl(h, IOCTL_DISK_GET_LENGTH_INFO, NULL, 0, &li, sizeof(li), &ret, NULL))
-        res = (unsigned long long)li.Length.QuadPart;
+        return (unsigned long long)li.Length.QuadPart;
+    if (DeviceIoControl(h, IOCTL_DISK_GET_DRIVE_GEOMETRY_EX, NULL, 0, gbuf, sizeof(gbuf), &ret, NULL)) {
+        DISK_GEOMETRY_EX *g = (DISK_GEOMETRY_EX *)gbuf;
+        return (unsigned long long)g->DiskSize.QuadPart;
+    }
+    if (GetFileSizeEx(h, &sz))
+        return (unsigned long long)sz.QuadPart;
+    return 0;
+}
+
+static unsigned long long disk_size(unsigned int n)
+{
+    HANDLE h;
+    unsigned long long res;
+
+    h = open_physical(n, GENERIC_READ);
+    if (h == INVALID_HANDLE_VALUE) {
+        DWORD e1 = GetLastError();
+        h = open_physical(n, 0);
+        if (h == INVALID_HANDLE_VALUE) {
+            log_line("PhysicalDrive%u: open failed (read err=%lu, noaccess err=%lu)", n, e1, GetLastError());
+            return 0;
+        }
+    }
+    res = disk_size_h(h);
+    if (res == 0)
+        log_line("PhysicalDrive%u: size query failed err=%lu", n, GetLastError());
     CloseHandle(h);
     return res;
 }
 
 static void disk_model(unsigned int n, wchar_t *out, int outn)
 {
-    char path[64];
     HANDLE h;
     STORAGE_PROPERTY_QUERY q;
     BYTE buf[1024];
@@ -100,8 +150,9 @@ static void disk_model(unsigned int n, wchar_t *out, int outn)
     wcsncpy(out, L"—", outn - 1);
     out[outn - 1] = 0;
 
-    sprintf(path, "\\\\.\\PhysicalDrive%u", n);
-    h = CreateFileA(path, 0, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+    h = open_physical(n, GENERIC_READ);
+    if (h == INVALID_HANDLE_VALUE)
+        h = open_physical(n, 0);
     if (h == INVALID_HANDLE_VALUE)
         return;
     memset(&q, 0, sizeof(q));
@@ -123,28 +174,79 @@ static void disk_model(unsigned int n, wchar_t *out, int outn)
     CloseHandle(h);
 }
 
+/* Если PhysicalDriveN недоступны — собираем номера дисков из томов */
+static int collect_disks_from_volumes(unsigned int *nums, unsigned long long *sizes, int max)
+{
+    HANDLE fv;
+    wchar_t vol[MAX_PATH + 1];
+    int count = 0;
+
+    fv = FindFirstVolumeW(vol, MAX_PATH);
+    if (fv == INVALID_HANDLE_VALUE)
+        return 0;
+    do {
+        HANDLE h = CreateFileW(vol, 0, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+        if (h != INVALID_HANDLE_VALUE) {
+            BYTE buf[1024];
+            DWORD ret = 0;
+            if (DeviceIoControl(h, IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS, NULL, 0, buf, sizeof(buf), &ret, NULL)) {
+                VOLUME_DISK_EXTENTS *ve = (VOLUME_DISK_EXTENTS *)buf;
+                DWORD k;
+                for (k = 0; k < ve->NumberOfDiskExtents; k++) {
+                    unsigned int dn = ve->Extents[k].DiskNumber;
+                    unsigned long long len = (unsigned long long)ve->Extents[k].ExtentLength.QuadPart;
+                    int j, idx = -1;
+                    for (j = 0; j < count; j++)
+                        if (nums[j] == dn) { idx = j; break; }
+                    if (idx < 0 && count < max) { idx = count++; nums[idx] = dn; sizes[idx] = 0; }
+                    if (idx >= 0)
+                        sizes[idx] += len;
+                }
+            }
+            CloseHandle(h);
+        }
+    } while (FindNextVolumeW(fv, vol, MAX_PATH));
+    FindVolumeClose(fv);
+    return count;
+}
+
 static void refresh_disks(void)
 {
     unsigned int i;
     int first = -1;
+    int nd = 0;
 
     ListView_DeleteAllItems(g_list);
-    for (i = 0; i < 32; i++) {
+    for (i = 0; i < 32 && nd < 32; i++) {
         unsigned long long s = disk_size(i);
+        if (s == 0)
+            continue;
+        g_disk_nums[nd] = i;
+        g_disk_sizes[nd] = s;
+        nd++;
+    }
+    if (nd == 0) {
+        nd = collect_disks_from_volumes(g_disk_nums, g_disk_sizes, 32);
+        log_line("volume fallback: %d disks", nd);
+    }
+    g_ndisks = nd;
+    log_line("refresh_disks: found %d", nd);
+
+    for (i = 0; i < (unsigned int)nd; i++) {
+        unsigned int dnum = g_disk_nums[i];
+        unsigned long long s = g_disk_sizes[i];
         wchar_t name[64], model[256], sz[64];
         LVITEMW it;
 
-        if (s == 0)
-            continue;
-        _snwprintf(name, 64, L"Диск %u", i);
-        disk_model(i, model, 256);
+        _snwprintf(name, 64, L"Диск %u", dnum);
+        disk_model(dnum, model, 256);
         fmt_size(s, sz, 64);
 
         memset(&it, 0, sizeof(it));
         it.mask = LVIF_TEXT | LVIF_PARAM;
         it.iItem = ListView_GetItemCount(g_list);
         it.pszText = name;
-        it.lParam = (LPARAM)i;
+        it.lParam = (LPARAM)dnum;
         ListView_InsertItem(g_list, &it);
         ListView_SetItemText(g_list, it.iItem, 1, model);
         ListView_SetItemText(g_list, it.iItem, 2, sz);
@@ -154,9 +256,10 @@ static void refresh_disks(void)
     if (first >= 0) {
         ListView_SetItemState(g_list, first, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
         EnableWindow(g_btnInstall, TRUE);
+        set_status(W_IDLE);
     } else {
         EnableWindow(g_btnInstall, FALSE);
-        set_status(L"Диски не найдены.");
+        set_status(L"Диски не найдены. Запустите установщик от имени администратора.");
     }
 }
 
@@ -385,7 +488,14 @@ static void start_install(void)
     if (!ListView_GetItem(g_list, &it))
         return;
     disknum = (unsigned int)it.lParam;
-    sz = disk_size(disknum);
+    sz = 0;
+    {
+        int k;
+        for (k = 0; k < g_ndisks; k++)
+            if (g_disk_nums[k] == disknum) { sz = g_disk_sizes[k]; break; }
+    }
+    if (sz == 0)
+        sz = disk_size(disknum);
 
     if (sz < IMAGE_BYTES) {
         fmt_size(sz, szbuf, 64);
@@ -659,6 +769,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR cmd, int show)
     if (argv) LocalFree(argv);
 
     SetProcessDPIAware();
+    log_line("--- CuberZ go1 setup start ---");
 
     icc.dwSize = sizeof(icc);
     icc.dwICC = ICC_LISTVIEW_CLASSES | ICC_PROGRESS_CLASS | ICC_STANDARD_CLASSES;
