@@ -213,10 +213,10 @@ static int collect_disks_from_volumes(unsigned int *nums, unsigned long long *si
 static void refresh_disks(void)
 {
     unsigned int i;
-    int first = -1;
     int nd = 0;
+    wchar_t st[256];
 
-    ListView_DeleteAllItems(g_list);
+    SendMessageW(g_list, LB_RESETCONTENT, 0, 0);
     for (i = 0; i < 32 && nd < 32; i++) {
         unsigned long long s = disk_size(i);
         if (s == 0)
@@ -235,31 +235,21 @@ static void refresh_disks(void)
     for (i = 0; i < (unsigned int)nd; i++) {
         unsigned int dnum = g_disk_nums[i];
         unsigned long long s = g_disk_sizes[i];
-        wchar_t name[64], model[256], sz[64];
-        LVITEMW it;
+        wchar_t model[256], sz[64], line[512];
 
-        _snwprintf(name, 64, L"Диск %u", dnum);
         disk_model(dnum, model, 256);
         fmt_size(s, sz, 64);
-
-        memset(&it, 0, sizeof(it));
-        it.mask = LVIF_TEXT | LVIF_PARAM;
-        it.iItem = ListView_GetItemCount(g_list);
-        it.pszText = name;
-        it.lParam = (LPARAM)dnum;
-        ListView_InsertItem(g_list, &it);
-        ListView_SetItemText(g_list, it.iItem, 1, model);
-        ListView_SetItemText(g_list, it.iItem, 2, sz);
-        if (first < 0)
-            first = it.iItem;
+        _snwprintf(line, 512, L"  Диск %u   —   %s   —   %s", dnum, model, sz);
+        SendMessageW(g_list, LB_ADDSTRING, 0, (LPARAM)line);
     }
-    if (first >= 0) {
-        ListView_SetItemState(g_list, first, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+    if (nd > 0) {
+        SendMessageW(g_list, LB_SETCURSEL, 0, 0);
         EnableWindow(g_btnInstall, TRUE);
-        set_status(W_IDLE);
+        _snwprintf(st, 256, L"Найдено дисков: %d. Выберите диск и нажмите «Установить».", nd);
+        set_status(st);
     } else {
         EnableWindow(g_btnInstall, FALSE);
-        set_status(L"Диски не найдены. Запустите установщик от имени администратора.");
+        set_status(L"Диски не найдены. Запустите установщик от имени администратора (UAC) и нажмите «Обновить список».");
     }
 }
 
@@ -472,28 +462,17 @@ static DWORD WINAPI worker_proc(LPVOID p)
 
 static void start_install(void)
 {
-    int sel = ListView_GetNextItem(g_list, -1, LVNI_SELECTED);
-    LVITEMW it;
+    int sel = (int)SendMessageW(g_list, LB_GETCURSEL, 0, 0);
     unsigned int disknum;
     unsigned long long sz;
     wchar_t msg[1024], szbuf[64];
 
-    if (sel < 0) {
+    if (sel < 0 || sel >= g_ndisks) {
         MessageBoxW(g_hwnd, L"Сначала выберите диск в списке.", L"CuberZ go1", MB_ICONINFORMATION);
         return;
     }
-    memset(&it, 0, sizeof(it));
-    it.mask = LVIF_PARAM;
-    it.iItem = sel;
-    if (!ListView_GetItem(g_list, &it))
-        return;
-    disknum = (unsigned int)it.lParam;
-    sz = 0;
-    {
-        int k;
-        for (k = 0; k < g_ndisks; k++)
-            if (g_disk_nums[k] == disknum) { sz = g_disk_sizes[k]; break; }
-    }
+    disknum = g_disk_nums[sel];
+    sz = g_disk_sizes[sel];
     if (sz == 0)
         sz = disk_size(disknum);
 
@@ -582,12 +561,12 @@ static void paint_header(HDC hdc, RECT *rc)
         SelectObject(hdc, g_fontBold);
         DrawTextW(hdc, L"CuberZ go1", -1, &t, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
-        t.left = 24; t.top = 50; t.bottom = 76;
+        t.left = 24; t.top = 50; t.bottom = 76; t.right = r.right - 24;
         SelectObject(hdc, g_fontSub);
-        DrawTextW(hdc, W_SUB, -1, &t, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        DrawTextW(hdc, W_SUB, -1, &t, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
-        _snwprintf(right, 128, L"Версия go1  •  образ 256 МБ");
-        t.left = r.right - 340; t.right = r.right - 20; t.top = 56; t.bottom = 76;
+        _snwprintf(right, 128, L"версия go1  •  образ 256 МБ");
+        t.left = r.right - 260; t.right = r.right - 24; t.top = 16; t.bottom = 40;
         SelectObject(hdc, g_fontSmall);
         DrawTextW(hdc, right, -1, &t, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
     }
@@ -619,9 +598,10 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 
         g_note = CreateWindowExW(0, L"STATIC", W_NOTE, WS_CHILD | WS_VISIBLE | SS_LEFT,
                                  24, 322, 612, 20, hwnd, (HMENU)IDC_NOTE, hi, NULL);
-        g_list = CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"",
-                                 WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_REPORT | LVS_SINGLESEL |
-                                 LVS_SHOWSELALWAYS, 24, 114, 612, 196, hwnd, (HMENU)IDC_LIST, hi, NULL);
+        g_list = CreateWindowExW(WS_EX_CLIENTEDGE, L"LISTBOX", L"",
+                                 WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL |
+                                 LBS_NOTIFY | LBS_NOINTEGRALHEIGHT,
+                                 24, 114, 612, 196, hwnd, (HMENU)IDC_LIST, hi, NULL);
         g_progress = CreateWindowExW(0, PROGRESS_CLASSW, L"",
                                      WS_CHILD | WS_VISIBLE, 24, 350, 612, 22, hwnd,
                                      (HMENU)IDC_PROGRESS, hi, NULL);
@@ -644,17 +624,6 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         SendMessageW(g_btnExit, WM_SETFONT, (WPARAM)g_font, TRUE);
         SendMessageW(g_btnInstall, WM_SETFONT, (WPARAM)g_font, TRUE);
 
-        {
-            LVCOLUMNW col;
-            memset(&col, 0, sizeof(col));
-            col.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_FMT;
-            col.fmt = LVCFMT_LEFT;
-            col.cx = 90; col.pszText = L"Диск";   ListView_InsertColumn(g_list, 0, &col);
-            col.cx = 340; col.pszText = L"Модель"; ListView_InsertColumn(g_list, 1, &col);
-            col.cx = 160; col.pszText = L"Размер"; ListView_InsertColumn(g_list, 2, &col);
-            ListView_SetExtendedListViewStyle(g_list, LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES |
-                                                          LVS_EX_DOUBLEBUFFER);
-        }
         SendMessageW(g_progress, PBM_SETRANGE, 0, MAKELPARAM(0, 100));
         refresh_disks();
         return 0;
@@ -702,6 +671,9 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                 set_status(W_IDLE);
             }
         } else if (id == IDC_BTN_INSTALL) {
+            if (!g_busy)
+                start_install();
+        } else if (id == IDC_LIST && HIWORD(wp) == LBN_DBLCLK) {
             if (!g_busy)
                 start_install();
         }
@@ -772,7 +744,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR cmd, int show)
     log_line("--- CuberZ go1 setup start ---");
 
     icc.dwSize = sizeof(icc);
-    icc.dwICC = ICC_LISTVIEW_CLASSES | ICC_PROGRESS_CLASS | ICC_STANDARD_CLASSES;
+    icc.dwICC = ICC_PROGRESS_CLASS | ICC_STANDARD_CLASSES;
     InitCommonControlsEx(&icc);
 
     memset(&wc, 0, sizeof(wc));
@@ -789,10 +761,10 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR cmd, int show)
         return 1;
 
     rc.left = 0; rc.top = 0; rc.right = 660; rc.bottom = 476;
-    AdjustWindowRectEx(&rc, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, FALSE, 0);
+    AdjustWindowRectEx(&rc, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN, FALSE, 0);
 
     hwnd = CreateWindowExW(0, wc.lpszClassName, W_TITLE,
-                           WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_VISIBLE,
+                           WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_VISIBLE | WS_CLIPCHILDREN,
                            CW_USEDEFAULT, CW_USEDEFAULT, rc.right - rc.left, rc.bottom - rc.top,
                            NULL, NULL, hInst, NULL);
     if (!hwnd)
