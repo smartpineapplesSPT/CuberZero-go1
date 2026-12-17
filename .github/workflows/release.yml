@@ -28,7 +28,7 @@ jobs:
           (cd out && sha256sum CuberZ-go1-Installer.iso CuberZ-go1-Setup.exe CuberZ-go1-Installer-linux.sh > SHA256SUMS-installers)
           ls -la out
 
-      - name: Release go1 (система + установщики)
+      - name: "Release go1 — система и установщики"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -43,7 +43,7 @@ jobs:
             out/CuberZ-go1-Installer.iso out/CuberZ-go1-Setup.exe out/CuberZ-go1-Installer-linux.sh \
             out/CuberZ-go1.img.gz out/SHA256SUMS
 
-      - name: Release go1-installers (все установщики: Windows .exe, Linux, ISO)
+      - name: "Release go1-installers — все установщики (Windows .exe, Linux, ISO)"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -58,7 +58,7 @@ jobs:
             out/CuberZ-go1-Installer.iso out/CuberZ-go1-Setup.exe out/CuberZ-go1-Installer-linux.sh \
             out/SHA256SUMS-installers
 
-      - name: Release core-go1 (gZcore + lZlayer)
+      - name: "Release core-go1 — gZcore + lZlayer"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
