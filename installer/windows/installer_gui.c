@@ -17,7 +17,9 @@
 #define _UNICODE
 #endif
 #include <windows.h>
+#include <initguid.h>
 #include <winioctl.h>
+#include <setupapi.h>
 #include <winhttp.h>
 #include <commctrl.h>
 #include <shellapi.h>
@@ -57,8 +59,11 @@ static unsigned long long g_disk_size;
 static unsigned int g_disk_nums[32];
 static unsigned long long g_disk_sizes[32];
 static int g_ndisks;
+static int collect_disks_setupapi(unsigned int *nums, unsigned long long *sizes, int max);
+static unsigned long long disk_size(unsigned int n);
+static void log_line(const char *fmt, ...);
 
-static const wchar_t *W_TITLE   = L"CuberZ go1 — установка системы на диск";
+static const wchar_t *W_TITLE   = L"CuberZ go1 — установка системы на диск (v1.2)";
 static const wchar_t *W_SUB     = L"Установщик системы на диск  •  gZcore 7.3.9-0-lts  •  lZlayer";
 static const wchar_t *W_SELECT  = L"Выберите диск, на который установить CuberZ go1:";
 static const wchar_t *W_NOTE    = L"Внимание: все данные на выбранном диске будут удалены без возможности восстановления.";
@@ -226,6 +231,10 @@ static void refresh_disks(void)
         nd++;
     }
     if (nd == 0) {
+        nd = collect_disks_setupapi(g_disk_nums, g_disk_sizes, 32);
+        log_line("setupapi fallback: %d disks", nd);
+    }
+    if (nd == 0) {
         nd = collect_disks_from_volumes(g_disk_nums, g_disk_sizes, 32);
         log_line("volume fallback: %d disks", nd);
     }
@@ -249,8 +258,62 @@ static void refresh_disks(void)
         set_status(st);
     } else {
         EnableWindow(g_btnInstall, FALSE);
-        set_status(L"Диски не найдены. Запустите установщик от имени администратора (UAC) и нажмите «Обновить список».");
+        set_status(L"Диски не найдены (0). Запустите от имени администратора и нажмите «Обновить список». Диагностика: %TEMP%\\cuberz-setup.log");
     }
+}
+
+static int collect_disks_setupapi(unsigned int *nums, unsigned long long *sizes, int max)
+{
+    HDEVINFO hdev;
+    SP_DEVICE_INTERFACE_DATA did;
+    DWORD i;
+    int count = 0;
+
+    hdev = SetupDiGetClassDevsW(&GUID_DEVINTERFACE_DISK, NULL, NULL,
+                                DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
+    if (hdev == INVALID_HANDLE_VALUE) {
+        log_line("setupapi: SetupDiGetClassDevs failed err=%lu", GetLastError());
+        return 0;
+    }
+    for (i = 0; i < 128 && count < max; i++) {
+        DWORD need = 0;
+        SP_DEVICE_INTERFACE_DETAIL_DATA_W *det;
+
+        did.cbSize = sizeof(did);
+        if (!SetupDiEnumDeviceInterfaces(hdev, NULL, &GUID_DEVINTERFACE_DISK, i, &did))
+            break;
+        SetupDiGetDeviceInterfaceDetailW(hdev, &did, NULL, 0, &need, NULL);
+        if (need == 0)
+            continue;
+        det = (SP_DEVICE_INTERFACE_DETAIL_DATA_W *)malloc(need);
+        if (!det)
+            continue;
+        det->cbSize = sizeof(SP_DEVICE_INTERFACE_DETAIL_DATA_W);
+        if (SetupDiGetDeviceInterfaceDetailW(hdev, &did, det, need, &need, NULL)) {
+            HANDLE h = CreateFileW(det->DevicePath, 0, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                   NULL, OPEN_EXISTING, 0, NULL);
+            if (h != INVALID_HANDLE_VALUE) {
+                STORAGE_DEVICE_NUMBER sdn;
+                DWORD ret = 0;
+                if (DeviceIoControl(h, IOCTL_STORAGE_GET_DEVICE_NUMBER, NULL, 0, &sdn,
+                                    sizeof(sdn), &ret, NULL)) {
+                    unsigned int dn = sdn.DeviceNumber;
+                    unsigned long long sz = disk_size_h(h);
+                    int j, idx = -1;
+                    for (j = 0; j < count; j++)
+                        if (nums[j] == dn) { idx = j; break; }
+                    if (idx < 0 && count < max) { idx = count++; nums[idx] = dn; sizes[idx] = 0; }
+                    if (idx >= 0 && sz > sizes[idx])
+                        sizes[idx] = sz;
+                    log_line("setupapi: disk %u size=%llu", dn, sz);
+                }
+                CloseHandle(h);
+            }
+        }
+        free(det);
+    }
+    SetupDiDestroyDeviceInfoList(hdev);
+    return count;
 }
 
 /* Заблокировать/отмонтировать тома на диске, чтобы Windows не держала его */
@@ -565,7 +628,7 @@ static void paint_header(HDC hdc, RECT *rc)
         SelectObject(hdc, g_fontSub);
         DrawTextW(hdc, W_SUB, -1, &t, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
-        _snwprintf(right, 128, L"версия go1  •  образ 256 МБ");
+        _snwprintf(right, 128, L"v1.2  •  go1  •  образ 256 МБ");
         t.left = r.right - 260; t.right = r.right - 24; t.top = 16; t.bottom = 40;
         SelectObject(hdc, g_fontSmall);
         DrawTextW(hdc, right, -1, &t, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
