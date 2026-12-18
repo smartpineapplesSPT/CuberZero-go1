@@ -120,4 +120,6 @@ installer/netinst/            init.netinst установщика-ISO
 
 **VirtualBox и «IO-APIC + timer doesn't work!»**: в VirtualBox ядро иногда падает с этой паникой. В меню GRUB по умолчанию теперь пункт **«CuberZ go1 (VirtualBox, noapic)»** — он грузится и в VirtualBox, и в QEMU. Второй пункт («CuberZ go1 (IO-APIC)») — для железа/QEMU без этого ограничения. Если вместо меню (timeout 5 с) ничего не выбрать — загрузится пункт с `noapic`.
 
+**VirtualBox: `error: out of memory.` от GRUB и `Physical KASLR disabled`**: это бывает при включённой галочке **«Включить EFI»** (UEFI-загрузка VirtualBox) — EFI-GRUB не может выделить память под kernel/initrd. Просто выключите EFI: Настройки → Система → Материнская плата → снять «Включить EFI» (и чипсет PIIX3, память 2048 МБ), загрузка пойдёт через обычный BIOS. В образе также прописан `nokaslr`.
+
 Внутри: MBR с GRUB (BIOS), EFI-раздел FAT16 с `EFI\BOOT\BOOTX64.EFI` (UEFI) и ext4-раздел `CUBERZ_ROOT` со слоями системы.

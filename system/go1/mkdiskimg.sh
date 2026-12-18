@@ -37,12 +37,12 @@ set default=0
 
 # noapic: в VirtualBox ядро падает в "IO-APIC + timer doesn't work!" — этого пункта хватает для VirtualBox
 menuentry "CuberZ go1 (VirtualBox, noapic)" {
-	linux /boot/vmlinuz-lts root=LABEL=CUBERZ_ROOT noapic console=tty0 console=ttyS0,115200 quiet
+	linux /boot/vmlinuz-lts root=LABEL=CUBERZ_ROOT nokaslr noapic console=tty0 console=ttyS0,115200 quiet
 	initrd /boot/initrd-lts
 }
 
 menuentry "CuberZ go1 (IO-APIC)" {
-	linux /boot/vmlinuz-lts root=LABEL=CUBERZ_ROOT console=tty0 console=ttyS0,115200 quiet
+	linux /boot/vmlinuz-lts root=LABEL=CUBERZ_ROOT nokaslr console=tty0 console=ttyS0,115200 quiet
 	initrd /boot/initrd-lts
 }
 EOF
