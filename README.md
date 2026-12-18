@@ -120,6 +120,12 @@ installer/netinst/            init.netinst установщика-ISO
 
 **VirtualBox и «IO-APIC + timer doesn't work!»**: в VirtualBox ядро иногда падает с этой паникой. В меню GRUB по умолчанию теперь пункт **«CuberZ go1 (VirtualBox, noapic)»** — он грузится и в VirtualBox, и в QEMU. Второй пункт («CuberZ go1 (IO-APIC)») — для железа/QEMU без этого ограничения. Если вместо меню (timeout 5 с) ничего не выбрать — загрузится пункт с `noapic`.
 
-**VirtualBox: `error: out of memory.` от GRUB и `Physical KASLR disabled`**: это бывает при включённой галочке **«Включить EFI»** (UEFI-загрузка VirtualBox) — EFI-GRUB не может выделить память под kernel/initrd. Просто выключите EFI: Настройки → Система → Материнская плата → снять «Включить EFI» (и чипсет PIIX3, память 2048 МБ), загрузка пойдёт через обычный BIOS. В образе также прописан `nokaslr`.
+**Загрузка.** BIOS — GRUB в MBR, меню из двух пунктов: «CuberZ go1 (VirtualBox, noapic)» (по умолчанию, 5 с) и «CuberZ go1 (IO-APIC)». UEFI — **systemd-boot** (`EFI\BOOT\BOOTX64.EFI`): ядро и initrd лежат копиями на EFI-разделе (`EFI\BOOT\vmlinuz-lts`, `EFI\BOOT\initrd-lts`), конфиг — `loader\loader.conf` и `loader\entries\*.conf`, те же два пункта. Прежний EFI-GRUB в VirtualBox падал с `error: out of memory.` — поэтому UEFI-загрузчик заменён на systemd-boot.
+
+**VirtualBox: если экран с `error: out of memory.` всё равно появляется** — значит машина всё ещё грузится через EFI. Настройки меняются только у полностью выключенной машины (Машина → Выключить), либо проще командой (Windows, cmd):
+```
+"C:\Program Files\Oracle\VirtualBox\VBoxManage.exe" modifyvm "CuberZero go1" --firmware bios --chipset piix3 --memory 2048 --cpus 1
+```
+После этого машина грузится через BIOS (GRUB). Если EFI оставить — теперь работает systemd-boot; на хостах с Hyper-V бывает баг VirtualBox 7.2 с UEFI (2 CPU, память >3500 МБ): помогает `--cpus 1` и `--memory 2048`.
 
 Внутри: MBR с GRUB (BIOS), EFI-раздел FAT16 с `EFI\BOOT\BOOTX64.EFI` (UEFI) и ext4-раздел `CUBERZ_ROOT` со слоями системы.
