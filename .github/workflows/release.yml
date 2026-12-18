@@ -21,9 +21,10 @@ jobs:
           mkdir -p out
           cp dist/CuberZ-go1-Installer.iso dist/CuberZ-go1-Setup.exe dist/CuberZ-go1-Setup-v2.exe dist/CuberZ-go1-Installer-linux.sh dist/initrd-go1.gz out/
           cat dist/CuberZ-go1.img.gz.part-* > out/CuberZ-go1.img.gz
+          cat dist/CuberZ-go1.vdi.part-* > out/CuberZ-go1.vdi
           cat dist/gZcore-7.3.9-0-lts-x86_64.tar.gz.part-* > out/gZcore-7.3.9-0-lts-x86_64.tar.gz
           cat dist/lZlayer-go1.sfs.part-* > out/lZlayer-go1.sfs
-          (cd out && sha256sum CuberZ-go1-Installer.iso CuberZ-go1-Setup.exe CuberZ-go1-Setup-v2.exe CuberZ-go1-Installer-linux.sh CuberZ-go1.img.gz > SHA256SUMS)
+          (cd out && sha256sum CuberZ-go1-Installer.iso CuberZ-go1-Setup.exe CuberZ-go1-Setup-v2.exe CuberZ-go1-Installer-linux.sh CuberZ-go1.img.gz CuberZ-go1.vdi > SHA256SUMS)
           (cd out && sha256sum gZcore-7.3.9-0-lts-x86_64.tar.gz lZlayer-go1.sfs initrd-go1.gz > SHA256SUMS-core)
           (cd out && sha256sum CuberZ-go1-Installer.iso CuberZ-go1-Setup.exe CuberZ-go1-Setup-v2.exe CuberZ-go1-Installer-linux.sh > SHA256SUMS-installers)
           ls -la out
@@ -41,7 +42,7 @@ jobs:
           fi
           gh release upload go1 --repo "${{ github.repository }}" --clobber \
             out/CuberZ-go1-Installer.iso out/CuberZ-go1-Setup.exe out/CuberZ-go1-Setup-v2.exe out/CuberZ-go1-Installer-linux.sh \
-            out/CuberZ-go1.img.gz out/SHA256SUMS
+            out/CuberZ-go1.img.gz out/CuberZ-go1.vdi out/SHA256SUMS
 
       - name: "Release go1-installers — все установщики (Windows .exe, Linux, ISO)"
         env:

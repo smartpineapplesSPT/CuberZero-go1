@@ -103,3 +103,13 @@ installer/netinst/            init.netinst установщика-ISO
 ```
 
 Подробности сборки — в `system/go1/README.md`. При каждом пуше в `main` workflow `.github/workflows/release.yml` заново собирает части из `dist/` и обновляет релизы `go1`, `go1-installers`, `core-go1`.
+
+
+## Запуск в VirtualBox (готовый VDI)
+
+`CuberZ-go1.vdi` (в релизе `go1`, части — `dist/CuberZ-go1.vdi.part-*`) — готовый виртуальный диск для VirtualBox (256 МиБ, 174 МБ):
+
+1. Создайте машину: тип **Other**, версия **Other/Unknown (64-bit)**, память 2048 МБ; на шаге диска выберите «Использовать существующий виртуальный жёсткий диск» → `CuberZ-go1.vdi`.
+2. Запускайте — загрузка работает и через BIOS (по умолчанию), и через UEFI (галочка «Enable EFI»).
+
+Внутри: MBR с GRUB (BIOS), EFI-раздел FAT16 с `EFI\BOOT\BOOTX64.EFI` (UEFI) и ext4-раздел `CUBERZ_ROOT` со слоями системы.

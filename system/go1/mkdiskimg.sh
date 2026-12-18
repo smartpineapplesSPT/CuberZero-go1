@@ -21,7 +21,7 @@ echo "loop=$LOOP"
 cleanup() { umount /mnt/czroot 2>/dev/null || true; losetup -d "$LOOP" 2>/dev/null || true; }
 trap cleanup EXIT
 
-mkfs.vfat -F 32 -n CUBERZ_ESP "${LOOP}p1" >/dev/null
+mkfs.vfat -F 16 -n CUBERZ_ESP "${LOOP}p1" >/dev/null
 mkfs.ext4 -q -F -L CUBERZ_ROOT -m 0 "${LOOP}p2"
 
 mkdir -p /mnt/czroot
