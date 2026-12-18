@@ -1,4 +1,13 @@
-# CuberZ
+# CuberZero go1
+
+Система **CuberZ go1** (интерфейс в стиле Windows 95). Это основной репозиторий системы.
+
+| Репозиторий | Что там |
+|---|---|
+| **CuberZero-go1** (этот) | система CuberZ go1: образ диска, установщики, VDI для VirtualBox |
+| [CuberZero-go2](https://github.com/smartpineapplesSPT/CuberZero-go2) | заготовка под будущую систему CuberZ go2 |
+| [CuberZero-core](https://github.com/smartpineapplesSPT/CuberZero-core) | ядра **gZcore** и слои **lZlayer** |
+
 
 Семейство систем CuberZ. Репозиторий: `smartpineapplesSPT/CuberZero-go1`
 
@@ -53,13 +62,10 @@
 | `CuberZ-go1.img.gz` | Образ системы (диск 256 МБ, BIOS + UEFI), который скачивают установщики |
 | `SHA256SUMS` | Контрольные суммы |
 
-### Релиз `core-go1` — «gZcore + lZlayer» (ядро и Linux-слой отдельно, для будущих версий)
+### Ядро и слой — в отдельном репозитории
 
-| Файл | Что это |
-|---|---|
-| `gZcore-7.3.9-0-lts-x86_64.tar.gz` | Ядро **gZcore**: `vmlinuz-lts` + все модули `/lib/modules/7.3.9-0-lts` |
-| `lZlayer-go1.sfs` | **lZlayer**: Linux-слой (rootfs, squashfs) |
-| `initrd-go1.gz` | initramfs загрузки системы с диска (`init.disk`) |
+Ядро **gZcore** и Linux-слой **lZlayer** (а также `initrd-go1.gz`) вынесены в отдельный репозиторий
+**[CuberZero-core](https://github.com/smartpineapplesSPT/CuberZero-core)** — релиз `core-go1`.
 
 ## Как установить
 
@@ -102,7 +108,7 @@ installer/linux/              исходник CuberZ-go1-Installer-linux.sh
 installer/netinst/            init.netinst установщика-ISO
 ```
 
-Подробности сборки — в `system/go1/README.md`. При каждом пуше в `main` workflow `.github/workflows/release.yml` заново собирает части из `dist/` и обновляет релизы `go1`, `go1-installers`, `core-go1`.
+Подробности сборки — в `system/go1/README.md`. При каждом пуше в `main` workflow `.github/workflows/release.yml` заново собирает части из `dist/` и обновляет релизы `go1` и `go1-installers`. Ядро и слой публикуются в репозитории CuberZero-core.
 
 
 ## Запуск в VirtualBox (готовый VDI)
