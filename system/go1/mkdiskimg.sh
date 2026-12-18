@@ -32,10 +32,16 @@ cp $B/initrd-disk.gz /mnt/czroot/boot/initrd-lts
 cp $B/rootfs.sfs /mnt/czroot/boot/rootfs.sfs
 
 cat > /mnt/czroot/boot/grub/grub.cfg <<'EOF'
-set timeout=3
+set timeout=5
 set default=0
 
-menuentry "CuberZ go1" {
+# noapic: в VirtualBox ядро падает в "IO-APIC + timer doesn't work!" — этого пункта хватает для VirtualBox
+menuentry "CuberZ go1 (VirtualBox, noapic)" {
+	linux /boot/vmlinuz-lts root=LABEL=CUBERZ_ROOT noapic console=tty0 console=ttyS0,115200 quiet
+	initrd /boot/initrd-lts
+}
+
+menuentry "CuberZ go1 (IO-APIC)" {
 	linux /boot/vmlinuz-lts root=LABEL=CUBERZ_ROOT console=tty0 console=ttyS0,115200 quiet
 	initrd /boot/initrd-lts
 }

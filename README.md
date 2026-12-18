@@ -118,4 +118,6 @@ installer/netinst/            init.netinst установщика-ISO
 1. Создайте машину: тип **Other**, версия **Other/Unknown (64-bit)**, память 2048 МБ; на шаге диска выберите «Использовать существующий виртуальный жёсткий диск» → `CuberZ-go1.vdi`.
 2. Запускайте — загрузка работает и через BIOS (по умолчанию), и через UEFI (галочка «Enable EFI»).
 
+**VirtualBox и «IO-APIC + timer doesn't work!»**: в VirtualBox ядро иногда падает с этой паникой. В меню GRUB по умолчанию теперь пункт **«CuberZ go1 (VirtualBox, noapic)»** — он грузится и в VirtualBox, и в QEMU. Второй пункт («CuberZ go1 (IO-APIC)») — для железа/QEMU без этого ограничения. Если вместо меню (timeout 5 с) ничего не выбрать — загрузится пункт с `noapic`.
+
 Внутри: MBR с GRUB (BIOS), EFI-раздел FAT16 с `EFI\BOOT\BOOTX64.EFI` (UEFI) и ext4-раздел `CUBERZ_ROOT` со слоями системы.
